@@ -17,6 +17,7 @@ import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import {
   applyAntigravityAcpModelSelection,
   antigravityClientInfo,
+  antigravityProcessOwnership,
   antigravitySessionMeta,
   buildAntigravityPrompt,
   isQualifiedAntigravityRelease,
@@ -92,6 +93,20 @@ describe("Antigravity release gates", () => {
       expect(antigravityClientInfo(version).name).toBe(ownName ? "t3-code" : "zed");
     },
   );
+});
+
+describe("antigravityProcessOwnership", () => {
+  it.each([
+    ["linux", true],
+    ["darwin", true],
+    ["win32", false],
+  ] as const)("owns descendants on %s: %s", (platform, descendants) => {
+    expect(antigravityProcessOwnership(platform)).toEqual({
+      ownDescendantProcessGroups: descendants,
+      ownDetachedProcessGroup: true,
+      processGroupPlatform: platform,
+    });
+  });
 });
 
 describe("applyAntigravityAcpModelSelection", () => {
