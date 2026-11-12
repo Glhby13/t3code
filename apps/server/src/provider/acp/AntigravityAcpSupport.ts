@@ -126,8 +126,11 @@ export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(
   EffectAcpErrors.AcpError,
   SecureRandom.SecureRandom | Scope.Scope
 > {
+  const processGroupPlatform = yield* HostProcess.Platform;
   const context = yield* Layer.build(
     AcpSessionRuntime.layer({
+      ownDetachedProcessGroup: true,
+      processGroupPlatform,
       ...input,
       authMethodId: input.authMethod ?? "oauth-personal",
       authenticateEagerly: true,

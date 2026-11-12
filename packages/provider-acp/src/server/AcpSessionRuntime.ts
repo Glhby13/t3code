@@ -1458,7 +1458,8 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         ...(options.spawn.cwd ? { cwd: options.spawn.cwd } : {}),
         ...(spawnEnvironment ? { env: spawnEnvironment } : {}),
         extendEnv: options.spawn.extendEnv ?? true,
-        ...(options.ownDetachedProcessGroup === undefined
+        ...(options.ownDetachedProcessGroup === undefined ||
+        options.processGroupPlatform === "win32"
           ? {}
           : { detached: options.ownDetachedProcessGroup }),
         shell: containedSpawnCommand.shell,
