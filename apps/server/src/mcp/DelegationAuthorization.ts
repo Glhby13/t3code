@@ -138,9 +138,9 @@ export interface RecordedToolItem {
   readonly input?: unknown;
   readonly output?: unknown;
   readonly title?: string | null;
-  readonly startedAt?: string | null;
-  readonly completedAt?: string | null;
-  readonly updatedAt?: string | null;
+  readonly startedAt?: unknown;
+  readonly completedAt?: unknown;
+  readonly updatedAt?: unknown;
 }
 
 export interface DelegationRequest {
@@ -210,10 +210,18 @@ const mentionsPlanWork = (item: RecordedToolItem) =>
     `${item.toolName ?? ""} ${item.title ?? ""} ${textOf(item.output).join(" ")}`,
   );
 
+/** The store decodes timestamps to `DateTime`; fixtures and raw rows carry ISO strings. */
+const toMs = (value: unknown): number => {
+  if (typeof value === "string") return Date.parse(value);
+  const dated = value as { epochMilliseconds?: unknown; toJSON?: () => unknown } | null;
+  if (typeof dated?.epochMilliseconds === "number") return dated.epochMilliseconds;
+  return typeof dated?.toJSON === "function" ? Date.parse(String(dated.toJSON())) : Number.NaN;
+};
+
 const wroteDuringCall = (entry: RegistryPlan, item: RecordedToolItem) => {
   const wroteMs = typeof entry.ts === "number" ? entry.ts * 1000 : Number.NaN;
-  const startMs = Date.parse(item.startedAt ?? "");
-  const endMs = Date.parse(item.completedAt ?? "");
+  const startMs = toMs(item.startedAt);
+  const endMs = toMs(item.completedAt);
   return wroteMs >= startMs - 2000 && wroteMs <= endMs + 2000;
 };
 
@@ -271,7 +279,7 @@ export const decideDelegation = (
               wroteDuringCall(entry, item),
           ));
     if (proven?.plan_id !== planId) continue;
-    const at = Date.parse(item.completedAt ?? item.updatedAt ?? "");
+    const at = toMs(item.completedAt ?? item.updatedAt);
     if (!owned || at > owned.at) owned = { plan: proven, at };
   }
   if (!owned) return { allow: false, reason: "plan_not_owned_by_thread", planId };

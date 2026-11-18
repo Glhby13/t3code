@@ -67,7 +67,7 @@ const planItem = (input: {
   type: "dynamic_tool",
   status: "completed",
   toolName: input.toolName ?? "t3-router.plan_work",
-  completedAt: DateTime.formatIso(DateTime.makeUnsafe(NOW - (input.ageMinutes ?? 1) * MINUTE)),
+  completedAt: DateTime.makeUnsafe(NOW - (input.ageMinutes ?? 1) * MINUTE),
   output: [
     {
       type: "text",
@@ -552,8 +552,8 @@ const agCall = (
   status: "completed",
   toolName: "Tool",
   title,
-  startedAt: DateTime.formatIso(DateTime.makeUnsafe(NOW - MINUTE - 2000 + shiftMs)),
-  completedAt: DateTime.formatIso(DateTime.makeUnsafe(NOW - MINUTE + shiftMs)),
+  startedAt: DateTime.makeUnsafe(NOW - MINUTE - 2000 + shiftMs),
+  completedAt: DateTime.makeUnsafe(NOW - MINUTE + shiftMs),
   input: { arguments: { goal, lead_provider: "antigravity", subtasks } },
   output: title,
 });
