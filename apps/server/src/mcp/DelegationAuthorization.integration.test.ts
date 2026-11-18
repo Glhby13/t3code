@@ -571,7 +571,7 @@ describe("plan proof for providers that record only a call summary", () => {
     Effect.gen(function* () {
       const { outcomes, dispatched } = yield* delegate(
         {
-          [threadA]: { lead: "antigravity", items: [agCall("Call plan_work")] },
+          [threadA]: { lead: "antigravity", items: [agCall("Plan work via t3-router")] },
           [threadB]: { lead: "antigravity", items: [] },
         },
         [

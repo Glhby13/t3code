@@ -203,7 +203,9 @@ const parsePlan = (output: unknown): Plan | undefined => {
 };
 
 const mentionsPlanWork = (item: RecordedToolItem) =>
-  /plan_work/.test(`${item.toolName ?? ""} ${item.title ?? ""} ${textOf(item.output).join(" ")}`);
+  /plan[_ ]work/i.test(
+    `${item.toolName ?? ""} ${item.title ?? ""} ${textOf(item.output).join(" ")}`,
+  );
 
 const isRouterPlanWork = (item: RecordedToolItem, match: string) => {
   const name = item.toolName ?? "";
