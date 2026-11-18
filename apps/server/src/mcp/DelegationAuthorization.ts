@@ -78,6 +78,8 @@ export const loadDelegationPolicy = (
 
 /** What the router writes per `plan_work`: its identity is the digest of the arguments the model sent. */
 export interface RegistryPlan extends Plan {
+  /** Epoch seconds the router wrote the entry, i.e. while `plan_work` was running. */
+  readonly ts?: unknown;
   readonly input_digest?: unknown;
 }
 
@@ -136,6 +138,7 @@ export interface RecordedToolItem {
   readonly input?: unknown;
   readonly output?: unknown;
   readonly title?: string | null;
+  readonly startedAt?: string | null;
   readonly completedAt?: string | null;
   readonly updatedAt?: string | null;
 }
@@ -207,6 +210,13 @@ const mentionsPlanWork = (item: RecordedToolItem) =>
     `${item.toolName ?? ""} ${item.title ?? ""} ${textOf(item.output).join(" ")}`,
   );
 
+const wroteDuringCall = (entry: RegistryPlan, item: RecordedToolItem) => {
+  const wroteMs = typeof entry.ts === "number" ? entry.ts * 1000 : Number.NaN;
+  const startMs = Date.parse(item.startedAt ?? "");
+  const endMs = Date.parse(item.completedAt ?? "");
+  return wroteMs >= startMs - 2000 && wroteMs <= endMs + 2000;
+};
+
 const isRouterPlanWork = (item: RecordedToolItem, match: string) => {
   const name = item.toolName ?? "";
   return (
@@ -244,14 +254,22 @@ export const decideDelegation = (
     const plan = isRouterPlanWork(item, policy.routerToolMatch)
       ? parsePlan(item.output)
       : undefined;
-    // Providers that record only "Call plan_work" are proven by the digest of the recorded arguments.
+    // Providers that record only a free-form summary are proven by the digest of the recorded arguments,
+    // and by the router writing the entry while that very call was running.
     const digest =
-      plan === undefined && mentionsPlanWork(item) ? planInputDigest(item.input) : undefined;
+      plan === undefined && (item.toolName === "Tool" || mentionsPlanWork(item))
+        ? planInputDigest(item.input)
+        : undefined;
     const proven =
       plan ??
       (digest === undefined
         ? undefined
-        : registry.find((entry) => entry.input_digest === digest && entry.plan_id === planId));
+        : registry.find(
+            (entry) =>
+              entry.input_digest === digest &&
+              entry.plan_id === planId &&
+              wroteDuringCall(entry, item),
+          ));
     if (proven?.plan_id !== planId) continue;
     const at = Date.parse(item.completedAt ?? item.updatedAt ?? "");
     if (!owned || at > owned.at) owned = { plan: proven, at };

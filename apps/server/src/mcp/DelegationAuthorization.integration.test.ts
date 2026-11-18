@@ -534,6 +534,7 @@ const vectorSubtasks = [
 const agRegistry: DelegationAuthorization.RegistryPlan[] = [
   {
     plan_id: "rt-ag",
+    ts: (NOW - MINUTE - 1000) / 1000,
     input_digest: "0679be48d1d7914301f43d2ef1da98fc394b478e4c967c414bb7d55940cb65ec",
     decision: "DELEGATE",
     lead_provider: "antigravity",
@@ -541,12 +542,18 @@ const agRegistry: DelegationAuthorization.RegistryPlan[] = [
   },
 ];
 // Antigravity records only a call summary for MCP tools: no plan JSON in the output.
-const agCall = (title: string, goal = vectorGoal, subtasks: unknown = vectorSubtasks) => ({
+const agCall = (
+  title: string,
+  goal = vectorGoal,
+  subtasks: unknown = vectorSubtasks,
+  shiftMs = 0,
+) => ({
   type: "dynamic_tool",
   status: "completed",
   toolName: "Tool",
   title,
-  completedAt: DateTime.formatIso(DateTime.makeUnsafe(NOW - MINUTE)),
+  startedAt: DateTime.formatIso(DateTime.makeUnsafe(NOW - MINUTE - 2000 + shiftMs)),
+  completedAt: DateTime.formatIso(DateTime.makeUnsafe(NOW - MINUTE + shiftMs)),
   input: { arguments: { goal, lead_provider: "antigravity", subtasks } },
   output: title,
 });
@@ -571,7 +578,7 @@ describe("plan proof for providers that record only a call summary", () => {
     Effect.gen(function* () {
       const { outcomes, dispatched } = yield* delegate(
         {
-          [threadA]: { lead: "antigravity", items: [agCall("Plan work via t3-router")] },
+          [threadA]: { lead: "antigravity", items: [agCall("Plan single subtask work")] },
           [threadB]: { lead: "antigravity", items: [] },
         },
         [
@@ -590,11 +597,14 @@ describe("plan proof for providers that record only a call summary", () => {
     }),
   );
 
-  it.effect("denies a look-alike call or different arguments", () =>
+  it.effect("denies a copied call made at another time, or different arguments", () =>
     Effect.gen(function* () {
       const { outcomes } = yield* delegate(
         {
-          [threadA]: { lead: "antigravity", items: [agCall("Search agentmemory")] },
+          [threadA]: {
+            lead: "antigravity",
+            items: [agCall("Quota status check", vectorGoal, vectorSubtasks, 10 * MINUTE)],
+          },
           [threadB]: {
             lead: "antigravity",
             items: [agCall("Call plan_work", vectorGoal, [{ ...vectorSubtasks[0], est_loc: 6 }])],
