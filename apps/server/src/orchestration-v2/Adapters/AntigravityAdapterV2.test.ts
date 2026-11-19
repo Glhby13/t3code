@@ -25,7 +25,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { ChildProcessSpawner } from "effect/process";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -1428,5 +1430,285 @@ describe("AntigravityAdapterV2 session system prompt", () => {
           assert.include(sent, "<pull_request_linking>");
         }
       }).pipe(Effect.provide(layerSession), Effect.scoped),
+  );
+});
+
+// Keep command and synthetic-batch settlement separate.
+/** The agent reports one tool, answers end_turn, and the user optionally presses Stop after. */
+const endTurnAfterTool = (
+  tool: Extract<EffectAcpSchema.SessionNotification["update"], { sessionUpdate: "tool_call" }>,
+  options: {
+    readonly stopAfterReply: boolean;
+    readonly completeAfterReply?: boolean;
+    readonly completionStatus?: "completed" | "failed";
+    readonly contextText?: string;
+  },
+) =>
+  Effect.gen(function* () {
+    const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const path = yield* Path.Path;
+    const crypto = yield* SecureRandom.SecureRandom;
+    const mockAgentPath = yield* path.fromFileUrl(
+      new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+    );
+    type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+    let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
+    const promptReturned = yield* Deferred.make<void>();
+    const backgroundHeld = yield* Deferred.make<void>();
+    const finalizeScheduled = yield* Deferred.make<void>();
+    const instanceId = ProviderInstanceId.make("antigravity-running-command-test");
+    const threadId = ThreadId.make("thread-antigravity-running-command");
+    const adapter = yield* makeAntigravityAdapterV2({
+      instanceId,
+      testHooks: {
+        onDeferredFinalizeScheduled: () =>
+          Deferred.succeed(finalizeScheduled, undefined).pipe(Effect.asVoid),
+        afterPromptSettledWithBackgroundWork: () =>
+          Deferred.succeed(backgroundHeld, undefined).pipe(Effect.asVoid),
+      },
+      selfInvocation: yield* resolveSelfInvocation(),
+      makeRuntime: (input) =>
+        makeAntigravityAcpRuntime({
+          ...input,
+          childProcessSpawner,
+          spawn: {
+            command: process.execPath,
+            args: [mockAgentPath],
+            cwd: input.cwd,
+            env: { T3_ACP_ANTIGRAVITY: "1" },
+          },
+        }).pipe(
+          Effect.provideService(SecureRandom.SecureRandom, crypto),
+          Effect.map((runtime): RuntimeService => ({
+            ...runtime,
+            handleSessionUpdate: (handler) =>
+              Effect.sync(() => {
+                sessionUpdate = handler;
+              }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
+            prompt: () =>
+              Effect.gen(function* () {
+                if (sessionUpdate === undefined) {
+                  return yield* Effect.die("the adapter must handle session updates");
+                }
+                yield* sessionUpdate(
+                  normalizeAntigravitySessionUpdate({
+                    sessionId: "mock-session-1",
+                    update: tool,
+                  }),
+                );
+                return { stopReason: "end_turn" as const };
+              }).pipe(Effect.ensuring(Deferred.succeed(promptReturned, undefined))),
+          })),
+        ),
+      withProcess: (_stop, task) => task,
+      defaultModel: Effect.undefined,
+    });
+    const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      cwd: process.cwd(),
+    });
+    const modelSelection = { instanceId, model: "gemini-test-low" } as const;
+    const session = yield* adapter.openSession({
+      threadId,
+      providerSessionId: ProviderSessionId.make("provider-session-antigravity-running-command"),
+      modelSelection,
+      runtimePolicy,
+    });
+    const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+    yield* session.events.pipe(
+      Stream.runForEach((event) => Queue.offer(events, event)),
+      Effect.forkScoped,
+    );
+    const providerThread = yield* session.ensureThread({
+      threadId,
+      modelSelection,
+      runtimePolicy,
+    });
+    const now = yield* DateTime.now;
+    yield* session.startTurn({
+      appThread: {
+        createdBy: "user",
+        creationSource: "web",
+        id: threadId,
+        projectId: ProjectId.make("project-antigravity-running-command"),
+        title: "Antigravity running command",
+        providerInstanceId: instanceId,
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: process.cwd(),
+        activeProviderThreadId: providerThread.id,
+        lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+        forkedFrom: null,
+        createdAt: now,
+        updatedAt: now,
+        archivedAt: null,
+        settledOverride: null,
+        settledAt: null,
+        lastVisitedAt: null,
+        deletedAt: null,
+      },
+      threadId,
+      runId: RunId.make("run-antigravity-running-command"),
+      runOrdinal: 1,
+      providerTurnOrdinal: 1,
+      attemptId: RunAttemptId.make("attempt-antigravity-running-command"),
+      rootNodeId: NodeId.make("node-antigravity-running-command"),
+      providerThread,
+      message: {
+        createdBy: "user",
+        creationSource: "web",
+        messageId: MessageId.make("message-antigravity-running-command"),
+        text: options.contextText ?? "watch the log",
+        attachments: [],
+      },
+      modelSelection,
+      runtimePolicy,
+    });
+
+    let providerTurnId: ProviderAdapter.ProviderAdapterV2InterruptInput["providerTurnId"] | null =
+      null;
+    let itemStatus: string | null = null;
+    while (providerTurnId === null || itemStatus === null) {
+      const event = yield* Queue.take(events);
+      if (event.type === "provider_turn.updated") providerTurnId = event.providerTurn.id;
+      if (
+        event.type === "turn_item.updated" &&
+        event.turnItem.nativeItemRef?.nativeId === tool.toolCallId
+      ) {
+        itemStatus = event.turnItem.status;
+      }
+    }
+    yield* Deferred.await(promptReturned);
+    if (options.completeAfterReply) {
+      // Observe the adapter's settled-prompt boundary, rather than relying on a sleep.
+      yield* Deferred.await(backgroundHeld);
+      if (sessionUpdate === undefined) return yield* Effect.die("missing update callback");
+      yield* sessionUpdate(
+        normalizeAntigravitySessionUpdate({
+          sessionId: "mock-session-1",
+          update: {
+            sessionUpdate: "tool_call_update",
+            toolCallId: tool.toolCallId,
+            status: options.completionStatus ?? "completed",
+          },
+        }),
+      );
+      yield* Deferred.await(finalizeScheduled);
+      yield* TestClock.adjust("3 seconds");
+    }
+    if (options.stopAfterReply) {
+      yield* session.interruptTurn({ providerThread, providerTurnId, requestRuntimeRestart: true });
+    }
+
+    let terminalStatus: string | null = null;
+    while (terminalStatus === null) {
+      const event = yield* Queue.take(events);
+      if (
+        event.type === "turn_item.updated" &&
+        event.turnItem.nativeItemRef?.nativeId === tool.toolCallId
+      ) {
+        itemStatus = event.turnItem.status;
+      }
+      if (event.type === "turn.terminal") terminalStatus = event.status;
+    }
+    return { itemStatus, terminalStatus };
+  }).pipe(Effect.provide(layerSession), Effect.scoped);
+
+describe("AntigravityAdapterV2 running commands", () => {
+  it.effect(
+    "settles repeated Stop and late completion boundaries with a large synthetic prompt",
+    () =>
+      Effect.gen(function* () {
+        // Synthetic data only; this measures adapter boundaries, not native model endurance.
+        const contextText = "synthetic context line for cancellation boundary\n".repeat(12_000);
+        for (let cycle = 0; cycle < 6; cycle++) {
+          const stopped = cycle % 2 === 0;
+          const result = yield* endTurnAfterTool(
+            {
+              sessionUpdate: "tool_call",
+              toolCallId: `stress-command-${cycle}`,
+              title: "Running run_command",
+              kind: "execute",
+              status: "in_progress",
+              rawInput: { CommandLine: "fixture command" },
+            },
+            { stopAfterReply: stopped, completeAfterReply: !stopped, contextText },
+          );
+          assert.equal(result.terminalStatus, stopped ? "interrupted" : "completed");
+          if (stopped) assert.notEqual(result.itemStatus, "completed");
+          else assert.equal(result.itemStatus, "completed");
+        }
+      }),
+  );
+  it.effect("keeps an ordinary failed command distinct from a failed provider turn", () =>
+    Effect.gen(function* () {
+      const result = yield* endTurnAfterTool(
+        {
+          sessionUpdate: "tool_call",
+          toolCallId: "failed-command",
+          title: "Running run_command",
+          kind: "execute",
+          status: "in_progress",
+          rawInput: { CommandLine: "exit 1" },
+        },
+        { stopAfterReply: false, completeAfterReply: true, completionStatus: "failed" },
+      );
+      assert.equal(result.itemStatus, "failed");
+      assert.equal(result.terminalStatus, "completed");
+    }),
+  );
+  it.effect("settles after a running command completes after end_turn without Stop", () =>
+    Effect.gen(function* () {
+      const result = yield* endTurnAfterTool(
+        {
+          sessionUpdate: "tool_call",
+          toolCallId: "late-command",
+          title: "Running run_command",
+          kind: "execute",
+          status: "in_progress",
+          rawInput: { CommandLine: "fixture command" },
+        },
+        { stopAfterReply: false, completeAfterReply: true },
+      );
+      assert.equal(result.itemStatus, "completed");
+      assert.equal(result.terminalStatus, "completed");
+    }),
+  );
+  it.effect("does not mark a command completed while it is still running at end_turn", () =>
+    Effect.gen(function* () {
+      const result = yield* endTurnAfterTool(
+        {
+          sessionUpdate: "tool_call",
+          toolCallId: "watcher",
+          title: "Running run_command",
+          kind: "execute",
+          status: "in_progress",
+          rawInput: { CommandLine: "tail -f app.log" },
+        },
+        { stopAfterReply: true },
+      );
+      // It never reported finishing, so it must not be shown as completed.
+      assert.notEqual(result.itemStatus, "completed");
+    }),
+  );
+
+  it.effect("completes the turn at end_turn while a launched subagent batch runs", () =>
+    Effect.gen(function* () {
+      const result = yield* endTurnAfterTool(
+        {
+          sessionUpdate: "tool_call",
+          toolCallId: "batch",
+          title: "Running start_subagent",
+          kind: "other",
+          status: "completed",
+          rawOutput: "Started two agents.",
+        },
+        { stopAfterReply: false },
+      );
+      assert.equal(result.terminalStatus, "completed");
+    }),
   );
 });
