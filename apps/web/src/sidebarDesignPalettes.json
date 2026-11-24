@@ -1,114 +1,240 @@
 [
   {
-    "id": "cp77-yellow",
-    "name": "Yellow",
-    "canvas": "#0a0a0a",
-    "accent": "#fcee0a",
-    "secondary": "#ff2a8a",
-    "colors": {
-      "accentForeground": "#0a0a0a",
-      "focus": "#ff2a8a",
-      "sidebarRowActive": "#310f1e",
-      "sidebarRowSelected": "#3b1024",
-      "messageSurface": "#2c0e1c"
-    }
-  },
-  {
-    "id": "cp77-redline",
-    "name": "Redline",
-    "canvas": "#0d0507",
-    "accent": "#ff003c",
-    "secondary": "#02d7f2",
-    "colors": {
-      "accentForeground": "#0d0507",
-      "focus": "#02d7f2",
-      "sidebarRowActive": "#0b272d",
-      "sidebarRowSelected": "#0b2f36",
-      "messageSurface": "#0b2228"
-    }
-  },
-  {
-    "id": "cp77-nightcity",
-    "name": "Night City",
-    "canvas": "#0b0614",
-    "accent": "#ff2a6d",
-    "secondary": "#fcee0a",
-    "colors": {
-      "accentForeground": "#0b0614",
-      "focus": "#fcee0a",
-      "sidebarRowActive": "#322b12",
-      "sidebarRowSelected": "#3b3412",
-      "messageSurface": "#2d2613"
-    }
-  },
-  {
-    "id": "cp77-afterlife",
-    "name": "Afterlife",
-    "canvas": "#0f0510",
-    "accent": "#ff003c",
-    "secondary": "#ff2a8a",
-    "colors": {
-      "accentForeground": "#0f0510",
-      "focus": "#ff2a8a",
-      "sidebarRowActive": "#350b24",
-      "sidebarRowSelected": "#3f0c28",
-      "messageSurface": "#310a21"
-    }
-  },
-  {
-    "id": "cp77-kiroshi",
-    "name": "Kiroshi",
-    "canvas": "#050a0d",
-    "accent": "#02d7f2",
-    "secondary": "#ff2a8a",
-    "colors": {
-      "accentForeground": "#050a0d",
-      "focus": "#ff2a8a",
-      "sidebarRowActive": "#2d0f21",
-      "sidebarRowSelected": "#371026",
-      "messageSurface": "#280e1e"
-    }
-  },
-  {
-    "id": "cp77-braindance",
-    "name": "Braindance",
-    "canvas": "#0a0b14",
-    "accent": "#fcee0a",
-    "secondary": "#02d7f2",
-    "colors": {
-      "accentForeground": "#0a0b14",
-      "focus": "#02d7f2",
-      "sidebarRowActive": "#092c38",
-      "sidebarRowSelected": "#083440",
-      "messageSurface": "#092833"
-    }
-  },
-  {
     "id": "cp77-arasaka",
     "name": "Arasaka",
-    "canvas": "#080808",
-    "accent": "#e5e5e5",
-    "secondary": "#fcee0a",
+    "canvas": "#120C11",
+    "accent": "#FF3754",
+    "secondary": "#E3DDDF",
+    "tertiary": "#871B33",
+    "group": "Corps",
+    "featured": true,
     "colors": {
-      "accentForeground": "#080808",
-      "focus": "#fcee0a",
-      "sidebarRowActive": "#2f2d08",
-      "sidebarRowSelected": "#393608",
-      "messageSurface": "#2a2808"
+      "accentForeground": "#120C11",
+      "focus": "#871B33",
+      "sidebarRowActive": "#250e16",
+      "sidebarRowSelected": "#290f18",
+      "messageSurface": "#220e16"
     }
   },
   {
     "id": "cp77-militech",
     "name": "Militech",
-    "canvas": "#080c08",
-    "accent": "#9dff00",
-    "secondary": "#ff2a8a",
+    "canvas": "#16170E",
+    "accent": "#FAE600",
+    "secondary": "#B7C581",
+    "tertiary": "#FFE99B",
+    "group": "Corps",
+    "featured": true,
     "colors": {
-      "accentForeground": "#080c08",
-      "focus": "#ff2a8a",
-      "sidebarRowActive": "#30111d",
-      "sidebarRowSelected": "#391222",
-      "messageSurface": "#2b101a"
+      "accentForeground": "#16170E",
+      "focus": "#FFE99B",
+      "sidebarRowActive": "#3b3925",
+      "sidebarRowSelected": "#45412a",
+      "messageSurface": "#373422"
+    }
+  },
+  {
+    "id": "cp77-lucy",
+    "name": "Lucy",
+    "canvas": "#12101E",
+    "accent": "#C8AAFF",
+    "secondary": "#69F8F2",
+    "tertiary": "#FF8EC9",
+    "group": "Characters",
+    "featured": true,
+    "colors": {
+      "accentForeground": "#12101E",
+      "focus": "#FF8EC9",
+      "sidebarRowActive": "#382439",
+      "sidebarRowSelected": "#412940",
+      "messageSurface": "#332236"
+    }
+  },
+  {
+    "id": "cp77-somi",
+    "name": "So Mi",
+    "canvas": "#0E1425",
+    "accent": "#70AEFF",
+    "secondary": "#B391FC",
+    "tertiary": "#72FFE2",
+    "group": "Characters",
+    "featured": true,
+    "colors": {
+      "accentForeground": "#0E1425",
+      "focus": "#72FFE2",
+      "sidebarRowActive": "#1e3a43",
+      "sidebarRowSelected": "#22434b",
+      "messageSurface": "#1c353f"
+    }
+  },
+  {
+    "id": "cp77-david",
+    "name": "David",
+    "canvas": "#111A11",
+    "accent": "#EFFF53",
+    "secondary": "#69EF91",
+    "tertiary": "#51DDF4",
+    "group": "Characters",
+    "featured": true,
+    "colors": {
+      "accentForeground": "#111A11",
+      "focus": "#51DDF4",
+      "sidebarRowActive": "#1b3935",
+      "sidebarRowSelected": "#1e413e",
+      "messageSurface": "#1a3531"
+    }
+  },
+  {
+    "id": "cp77-rebecca",
+    "name": "Rebecca",
+    "canvas": "#0C191B",
+    "accent": "#61F8D3",
+    "secondary": "#FF73C2",
+    "tertiary": "#CF98FF",
+    "group": "Characters",
+    "featured": true,
+    "colors": {
+      "accentForeground": "#0C191B",
+      "focus": "#CF98FF",
+      "sidebarRowActive": "#2b2d3f",
+      "sidebarRowSelected": "#333249",
+      "messageSurface": "#272b3b"
+    }
+  },
+  {
+    "id": "cp77-johnny",
+    "name": "Johnny",
+    "canvas": "#191311",
+    "accent": "#FFB35C",
+    "secondary": "#DFDFD8",
+    "tertiary": "#F56A61",
+    "group": "Characters",
+    "featured": false,
+    "colors": {
+      "accentForeground": "#191311",
+      "focus": "#F56A61",
+      "sidebarRowActive": "#3c211e",
+      "sidebarRowSelected": "#452421",
+      "messageSurface": "#381f1c"
+    }
+  },
+  {
+    "id": "cp77-judy",
+    "name": "Judy",
+    "canvas": "#111322",
+    "accent": "#B3A0FF",
+    "secondary": "#5AF4B3",
+    "tertiary": "#93C6FF",
+    "group": "Characters",
+    "featured": false,
+    "colors": {
+      "accentForeground": "#111322",
+      "focus": "#93C6FF",
+      "sidebarRowActive": "#263045",
+      "sidebarRowSelected": "#2b374e",
+      "messageSurface": "#232c41"
+    }
+  },
+  {
+    "id": "cp77-yellow",
+    "name": "Yellow",
+    "canvas": "#19190D",
+    "accent": "#FCEE0A",
+    "secondary": "#40EDFE",
+    "tertiary": "#EFF5AA",
+    "group": "Night City",
+    "featured": false,
+    "colors": {
+      "accentForeground": "#19190D",
+      "focus": "#EFF5AA",
+      "sidebarRowActive": "#3b3c26",
+      "sidebarRowSelected": "#44452c",
+      "messageSurface": "#373823"
+    }
+  },
+  {
+    "id": "cp77-redline",
+    "name": "Redline",
+    "canvas": "#1B120E",
+    "accent": "#FF854D",
+    "secondary": "#FFE8A0",
+    "tertiary": "#F54976",
+    "group": "Night City",
+    "featured": false,
+    "colors": {
+      "accentForeground": "#1B120E",
+      "focus": "#F54976",
+      "sidebarRowActive": "#3e1b1f",
+      "sidebarRowSelected": "#471d23",
+      "messageSurface": "#3a1a1d"
+    }
+  },
+  {
+    "id": "cp77-nightcity",
+    "name": "Night City",
+    "canvas": "#171124",
+    "accent": "#E895FF",
+    "secondary": "#7D8DFF",
+    "tertiary": "#FFB44B",
+    "group": "Night City",
+    "featured": false,
+    "colors": {
+      "accentForeground": "#171124",
+      "focus": "#FFB44B",
+      "sidebarRowActive": "#3c2b2a",
+      "sidebarRowSelected": "#45322c",
+      "messageSurface": "#372829"
+    }
+  },
+  {
+    "id": "cp77-afterlife",
+    "name": "Afterlife",
+    "canvas": "#101A13",
+    "accent": "#86FA76",
+    "secondary": "#5BE9C7",
+    "tertiary": "#CEE983",
+    "group": "Night City",
+    "featured": false,
+    "colors": {
+      "accentForeground": "#101A13",
+      "focus": "#CEE983",
+      "sidebarRowActive": "#2e3b25",
+      "sidebarRowSelected": "#364329",
+      "messageSurface": "#2b3723"
+    }
+  },
+  {
+    "id": "cp77-kiroshi",
+    "name": "Kiroshi",
+    "canvas": "#0B1720",
+    "accent": "#52DFFF",
+    "secondary": "#82BAFF",
+    "tertiary": "#F784CC",
+    "group": "Night City",
+    "featured": false,
+    "colors": {
+      "accentForeground": "#0B1720",
+      "focus": "#F784CC",
+      "sidebarRowActive": "#31283c",
+      "sidebarRowSelected": "#3a2d42",
+      "messageSurface": "#2c2638"
+    }
+  },
+  {
+    "id": "cp77-braindance",
+    "name": "Braindance",
+    "canvas": "#14112A",
+    "accent": "#AC9BFF",
+    "secondary": "#FF8FCF",
+    "tertiary": "#7AE6FF",
+    "group": "Night City",
+    "featured": false,
+    "colors": {
+      "accentForeground": "#14112A",
+      "focus": "#7AE6FF",
+      "sidebarRowActive": "#24334c",
+      "sidebarRowSelected": "#283c55",
+      "messageSurface": "#222f48"
     }
   }
 ]

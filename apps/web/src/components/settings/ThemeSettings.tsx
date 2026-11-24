@@ -9,13 +9,12 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { useState, type ReactElement } from "react";
+import { useState, type CSSProperties, type ReactElement } from "react";
 import { useEnvironmentThemeDefinitions } from "../../hooks/useEnvironmentTheme";
 import { readThemeHalvesRaw } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
 import {
   getThemeDefinition,
-  getSidebarThemeDefinitions,
   singleAppearanceOf,
   getThemeModes,
   removeCustomThemes,
@@ -54,6 +53,7 @@ import {
   type ThemeMode,
 } from "./ThemePreviewCircles";
 import { ThemeWireframe } from "./ThemeWireframe";
+import { SIDEBAR_PALETTES } from "../../sidebarDesign";
 import { T, useGT } from "gt-react";
 
 const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
@@ -539,6 +539,125 @@ function CustomThemeCollectionCard({
   );
 }
 
+const CP_COLLECTIONS = ["Featured", "Corps", "Characters", "Night City"] as const;
+
+function CyberpunkThemeCollection({
+  isActive,
+  onUse,
+  onDuplicate,
+}: {
+  isActive: (id: string) => boolean;
+  onUse: (id: string) => void;
+  onDuplicate: (id: string, name: string) => void;
+}) {
+  const gt = useGT();
+  const [collection, setCollection] = useState<(typeof CP_COLLECTIONS)[number]>("Featured");
+  const labels = {
+    Featured: gt("Featured"),
+    Corps: gt("Corps"),
+    Characters: gt("Characters"),
+    "Night City": gt("Night City"),
+  };
+  const palettes = SIDEBAR_PALETTES.filter((palette) =>
+    collection === "Featured" ? palette.featured : palette.group === collection,
+  );
+  return (
+    <section aria-labelledby="cp2077-collection">
+      <div className="flex flex-wrap items-center justify-between gap-2 py-3 sm:px-4">
+        <h4 id="cp2077-collection" className="text-sm font-semibold">
+          <T>CP2077 themes</T>
+        </h4>
+        <div
+          role="group"
+          aria-label={gt("CP2077 theme collection")}
+          className="flex flex-wrap gap-1"
+        >
+          {CP_COLLECTIONS.map((option) => (
+            <Button
+              aria-pressed={collection === option}
+              key={option}
+              onClick={() => setCollection(option)}
+              size="xs"
+              variant={collection === option ? "secondary" : "ghost"}
+            >
+              {labels[option]}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
+        {palettes.map(({ id, name, canvas, accent, secondary, tertiary }) => {
+          const active = isActive(id);
+          return (
+            <div
+              key={id}
+              className="relative min-w-0 rounded-lg"
+              data-theme-library-card={id}
+              style={{ "--cp-card-canvas": canvas, "--cp-card-accent": accent } as CSSProperties}
+            >
+              <button
+                aria-pressed={active}
+                aria-label={gt("Use {name} for dark mode", { name })}
+                className={cn(
+                  "w-full overflow-hidden rounded-lg border bg-card text-left outline-hidden hover:border-(--cp-card-accent) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                  active ? "border-(--cp-card-accent)" : "border-border/70",
+                )}
+                onClick={() => onUse(id)}
+                type="button"
+              >
+                <span
+                  aria-hidden="true"
+                  className="relative flex h-11 items-center justify-between overflow-hidden px-3"
+                  style={{
+                    background:
+                      "repeating-linear-gradient(0deg, transparent 0 3px, #0003 3px 4px), linear-gradient(115deg, var(--cp-card-canvas), color-mix(in srgb, var(--cp-card-accent) 42%, var(--cp-card-canvas)), var(--cp-card-canvas))",
+                  }}
+                >
+                  <span
+                    className="h-[18px] w-6 [clip-path:polygon(20%_0,100%_0,100%_66%,80%_100%,0_100%,0_34%)]"
+                    style={{
+                      background: `linear-gradient(145deg, ${accent} 45%, ${secondary} 45% 78%, ${tertiary} 78%)`,
+                    }}
+                  />
+                  <span className="flex self-end pb-2">
+                    {[accent, secondary, tertiary].map((color) => (
+                      <span
+                        key={color}
+                        className="mx-0.5 h-1.5 w-3 -skew-x-16"
+                        style={{ backgroundColor: color }}
+                      />
+                    ))}
+                  </span>
+                </span>
+                <span className="flex min-h-9 items-center gap-1.5 px-3 pr-9 text-xs font-medium">
+                  <span className="truncate" translate="no">
+                    {name}
+                  </span>
+                  {active ? (
+                    <CheckIcon
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-(--cp-card-accent)"
+                    />
+                  ) : null}
+                </span>
+              </button>
+              <Button
+                aria-label={gt("Duplicate {name}", { name })}
+                className="absolute right-1 bottom-0.5"
+                onClick={() => onDuplicate(id, name)}
+                size="icon-xs"
+                variant="ghost-muted"
+              >
+                <CopyIcon aria-hidden="true" />
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function ThemeLibrary({
   theme,
   setTheme,
@@ -813,7 +932,7 @@ export function ThemeLibrary({
           />
         );
       })}
-      {[...getSidebarThemeDefinitions(), ...environmentThemes]
+      {environmentThemes
         .filter(
           // Saved themes win id resolution; show only their card to avoid duplicate keys.
           (environmentTheme) => !customThemes.some((theme) => theme.id === environmentTheme.id),
@@ -907,6 +1026,18 @@ export function ThemeLibrary({
         </div>
       </div>
       {renderPairGrid()}
+      <CyberpunkThemeCollection
+        isActive={(id) => pickedModesFor(id).includes("dark")}
+        onUse={(id) => assignHalf("dark", id)}
+        onDuplicate={(id, name) =>
+          openThemeEditor({
+            editingThemeId: null,
+            seedThemeId: id,
+            seedName: `${name} copy`,
+            initialAppearance: "dark",
+          })
+        }
+      />
       <ThemeImportDialog
         onImportedMany={(importedThemes, { updated }) => {
           if (updated) refreshTheme();

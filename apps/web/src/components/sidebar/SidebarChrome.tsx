@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
@@ -7,8 +7,8 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { useClientSettings, useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
-import { SIDEBAR_PALETTES } from "../../sidebarDesign";
-import { resolveThemeHalf } from "../../themePalette";
+import { resolveSidebarColors, sidebarDecorationStyle } from "../../sidebarDesign";
+import { getSidebarThemeColors, resolveThemeHalf } from "../../themePalette";
 import "../../sidebar-decoration.css";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
@@ -58,17 +58,18 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   const headerStyle = useClientSettings((settings) => settings.sidebarHeaderStyle ?? "native");
   const animation = useClientSettings((settings) => settings.sidebarHeaderAnimation ?? "none");
   const { theme, themeHalves, resolvedTheme } = useTheme();
+  const frameChoice = useClientSettings((settings) => settings.sidebarFrameColors);
+  const animationChoice = useClientSettings((settings) => settings.sidebarAnimationColors);
   const activeTheme = resolveThemeHalf(theme, themeHalves, resolvedTheme);
-  const palette =
-    resolvedTheme === "dark" ? SIDEBAR_PALETTES.find(({ id }) => id === activeTheme) : undefined;
+  const themeColors = getSidebarThemeColors(activeTheme, resolvedTheme);
   const backdropVariant =
     headerStyle === "native"
       ? resolveSidebarStageBackdropVariant(stageLabel, environmentIdentificationMode)
       : null;
-  const decorationColors = {
-    "--t3-header-primary": palette?.accent ?? "var(--primary)",
-    "--t3-header-secondary": palette?.secondary ?? "var(--ring)",
-  } as CSSProperties;
+  const decorationColors = sidebarDecorationStyle(
+    resolveSidebarColors(frameChoice, themeColors),
+    resolveSidebarColors(animationChoice, themeColors),
+  );
   const pillLabel =
     environmentIdentificationMode === "pill"
       ? resolveEnvironmentIdentificationPillLabel(stageLabel)
@@ -92,6 +93,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       ) : null}
       <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 ml-[calc(var(--workspace-controls-left)+1px-env(safe-area-inset-left))] flex shrink-0 items-center md:hidden">
         <SidebarTrigger
+          data-sidebar-frame-ink=""
           variant={backdropVariant ? "media-navigation" : "ghost"}
           className="relative top-auto translate-y-0"
           aria-label={gt("Toggle main sidebar")}
@@ -167,6 +169,7 @@ function HistoryNavigationButton({
       render={
         <Button
           aria-label={label}
+          data-sidebar-frame-ink=""
           className={cn(
             "[-webkit-app-region:no-drag]",
             onBackdrop && "relative top-auto translate-y-0",
@@ -195,6 +198,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   return (
     <Link
       aria-label={gt("T3 Code home")}
+      data-sidebar-frame-ink=""
       className={cn(
         "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white" : "text-foreground",
@@ -211,6 +215,7 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
     <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
       <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />
       <span
+        data-sidebar-frame-ink=""
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
           onBackdrop ? "text-white/70" : "text-muted-foreground",

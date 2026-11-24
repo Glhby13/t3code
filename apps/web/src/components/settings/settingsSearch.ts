@@ -421,6 +421,18 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("motion cursor blink hazard scroll dual rail hard scan")],
   },
   {
+    id: "sidebar-frame-colors",
+    title: msg("Frame colors"),
+    to: "/settings/appearance",
+    searchTerms: [msg("sidebar palette match theme custom hex primary secondary")],
+  },
+  {
+    id: "sidebar-animation-colors",
+    title: msg("Animation colors"),
+    to: "/settings/appearance",
+    searchTerms: [msg("sidebar motion palette match theme custom hex primary secondary dual rail")],
+  },
+  {
     id: "panel-animations",
     title: msg("Panel animations"),
     to: "/settings/appearance",

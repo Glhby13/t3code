@@ -29,6 +29,10 @@ import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { ThemeLibrary } from "./ThemeSettings";
+import { SidebarColorControls, SidebarColorPreview } from "./SidebarColorSettings";
+import { resolveSidebarColors } from "../../sidebarDesign";
+import { getSidebarThemeColors, resolveThemeHalf } from "../../themePalette";
+
 import {
   SettingResetButton,
   SettingsPageContainer,
@@ -156,6 +160,13 @@ export function AppearanceSettingsPanel() {
   const [isImportThemeOpen, setIsImportThemeOpen] = useState(false);
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const headerStyle = settings.sidebarHeaderStyle ?? "native";
+  const headerAnimation = settings.sidebarHeaderAnimation ?? "none";
+  const headerThemeColors = getSidebarThemeColors(
+    resolveThemeHalf(theme, themeHalves, resolvedTheme),
+    resolvedTheme,
+  );
+
   const environmentStageLabel = useEnvironmentStageLabel();
   const environmentStageVariant = resolveSidebarStageBackdropVariant(environmentStageLabel);
   const environmentIdentificationOptionList =
@@ -221,28 +232,78 @@ export function AppearanceSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="appearance-sidebar" title={gt("Sidebar")}>
+        <SidebarColorPreview
+          style={headerStyle}
+          animation={headerAnimation}
+          frameColors={resolveSidebarColors(settings.sidebarFrameColors, headerThemeColors)}
+          animationColors={resolveSidebarColors(settings.sidebarAnimationColors, headerThemeColors)}
+        />
+
         <SettingsRow
           {...searchableSetting("sidebar-header")}
+          devicePreference
           description={gt("Choose the frame around the sidebar wordmark and navigation.")}
           control={
             <SidebarAppearanceSelect
               label={gt("Sidebar header")}
               labels={SIDEBAR_HEADER_LABELS}
-              value={settings.sidebarHeaderStyle ?? "native"}
+              value={headerStyle}
               onChange={(sidebarHeaderStyle) => updateSettings({ sidebarHeaderStyle })}
             />
           }
         />
         <SettingsRow
+          {...searchableSetting("sidebar-frame-colors")}
+          devicePreference
+          description={gt("Choose colors for HUD Corners or CP Chamfer.")}
+          control={
+            <SidebarColorControls
+              label={gt("Frame colors")}
+              choice={settings.sidebarFrameColors}
+              themeColors={headerThemeColors}
+              disabled={headerStyle === "native"}
+              secondaryDisabled={false}
+              onChange={(sidebarFrameColors) => updateSettings({ sidebarFrameColors })}
+            />
+          }
+        />
+        <SettingsRow
           {...searchableSetting("sidebar-header-animation")}
+          devicePreference
           description={gt("Choose a motion effect for the sidebar header.")}
           control={
             <SidebarAppearanceSelect
               label={gt("Header animation")}
               labels={SIDEBAR_ANIMATION_LABELS}
-              value={settings.sidebarHeaderAnimation ?? "none"}
+              value={headerAnimation}
               onChange={(sidebarHeaderAnimation) => updateSettings({ sidebarHeaderAnimation })}
             />
+          }
+        />
+        <SettingsRow
+          {...searchableSetting("sidebar-animation-colors")}
+          devicePreference
+          description={gt("Dual Rail uses both colors. Other effects use the primary color.")}
+          control={
+            <SidebarColorControls
+              label={gt("Animation colors")}
+              choice={settings.sidebarAnimationColors}
+              themeColors={headerThemeColors}
+              disabled={headerAnimation === "none"}
+              secondaryDisabled={headerAnimation !== "dual-rail"}
+              onChange={(sidebarAnimationColors) => updateSettings({ sidebarAnimationColors })}
+            />
+          }
+          resetAction={
+            settings.sidebarFrameColors !== null || settings.sidebarAnimationColors !== null ? (
+              <SettingResetButton
+                ariaLabel={gt("Reset sidebar colors to match the theme")}
+                tooltip={gt("Reset sidebar colors")}
+                onClick={() =>
+                  updateSettings({ sidebarFrameColors: null, sidebarAnimationColors: null })
+                }
+              />
+            ) : null
           }
         />
       </SettingsSection>

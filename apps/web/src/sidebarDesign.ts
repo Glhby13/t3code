@@ -1,5 +1,7 @@
+import type { CSSProperties } from "react";
 import type {
   ClientSettings,
+  SidebarColorChoice,
   SidebarHeaderAnimation,
   SidebarHeaderStyle,
 } from "@t3tools/contracts/settings";
@@ -47,4 +49,40 @@ export function hydrateSidebarDecoration(
     sidebarHeaderStyle: settings.sidebarHeaderStyle ?? preset.style,
     sidebarHeaderAnimation: settings.sidebarHeaderAnimation ?? preset.animation,
   };
+}
+
+export type SidebarColorPair = Readonly<{ primary: string; secondary: string }>;
+
+export function sidebarPaletteColors(paletteId: string): SidebarColorPair | undefined {
+  const palette = SIDEBAR_PALETTES.find(({ id }) => id === paletteId);
+  return palette && { primary: palette.accent, secondary: palette.secondary };
+}
+
+export function resolveSidebarColors(
+  choice: SidebarColorChoice | null,
+  themeColors: SidebarColorPair,
+): SidebarColorPair {
+  if (choice === null) return themeColors;
+  if (choice.source === "custom") return choice;
+  return sidebarPaletteColors(choice.paletteId) ?? themeColors;
+}
+
+export function sidebarDecorationStyle(
+  frame: SidebarColorPair,
+  animation: SidebarColorPair,
+): CSSProperties {
+  // The wordmark sits on the primary plate. Choose the ink with higher WCAG contrast.
+  const linearChannel = (offset: number) => {
+    const channel = Number.parseInt(frame.primary.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance =
+    0.2126 * linearChannel(1) + 0.7152 * linearChannel(3) + 0.0722 * linearChannel(5);
+  return {
+    "--t3-frame-primary": frame.primary,
+    "--t3-frame-secondary": frame.secondary,
+    "--t3-frame-ink": luminance > 0.179 ? "#000000" : "#ffffff",
+    "--t3-header-primary": animation.primary,
+    "--t3-header-secondary": animation.secondary,
+  } as CSSProperties;
 }

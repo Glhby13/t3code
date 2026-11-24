@@ -527,6 +527,8 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarHeaderStyle !== null && settings.sidebarHeaderStyle !== "native"
       ? [gt("Sidebar header")]
       : []),
+    ...(settings.sidebarFrameColors !== null ? [gt("Frame colors")] : []),
+    ...(settings.sidebarAnimationColors !== null ? [gt("Animation colors")] : []),
     ...(settings.sidebarHeaderAnimation !== null && settings.sidebarHeaderAnimation !== "none"
       ? [gt("Header animation")]
       : []),
@@ -742,6 +744,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
       sidebarHeaderStyle: "native",
       sidebarHeaderAnimation: "none",
+      sidebarFrameColors: null,
+      sidebarAnimationColors: null,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,

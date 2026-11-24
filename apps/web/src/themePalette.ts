@@ -35,7 +35,13 @@ import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
-import { isSidebarPalette, SIDEBAR_PALETTES, sidebarPaletteId } from "./sidebarDesign";
+import {
+  isSidebarPalette,
+  SIDEBAR_PALETTES,
+  sidebarPaletteColors,
+  sidebarPaletteId,
+  type SidebarColorPair,
+} from "./sidebarDesign";
 
 export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
 export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
@@ -1233,7 +1239,7 @@ export function updateThemeColorFamily(
 const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = BUILT_IN_THEMES;
 
 let sidebarThemeDefinitions: ReadonlyArray<ThemeDefinition> | undefined;
-export function getSidebarThemeDefinitions(): ReadonlyArray<ThemeDefinition> {
+function getSidebarThemeDefinitions(): ReadonlyArray<ThemeDefinition> {
   return (sidebarThemeDefinitions ??= SIDEBAR_PALETTES.map((palette) =>
     environmentThemeDefinition({ ...palette, appearance: "dark" }),
   ));
@@ -1270,6 +1276,29 @@ export function getThemeColorsForMode(
 ): ThemeColors | null {
   if (mode === theme.appearance) return theme.colors;
   return theme.variants?.[mode] ?? null;
+}
+
+export function getSidebarThemeColors(
+  theme: ThemePreference,
+  appearance: ThemeAppearance,
+): SidebarColorPair {
+  const cpColors = appearance === "dark" && sidebarPaletteColors(sidebarPaletteId(theme));
+  if (cpColors) return cpColors;
+  const definition = getThemeDefinition(theme);
+  const defaults = getStandardPaintedThemeColors(appearance);
+  const colors = (definition && getThemeColorsForMode(definition, appearance)) ?? defaults;
+  return {
+    primary: (
+      themeColorToHex(colors.messageAction) ??
+      themeColorToHex(defaults.messageAction) ??
+      "#ffffff"
+    ).slice(0, 7),
+    secondary: (
+      themeColorToHex(colors.focus) ??
+      themeColorToHex(defaults.focus) ??
+      "#ffffff"
+    ).slice(0, 7),
+  };
 }
 
 export function getThemeModes(theme: ThemeDefinition): ReadonlyArray<ThemeAppearance> {

@@ -220,6 +220,20 @@ export const SidebarHeaderAnimation = Schema.Literals([
 ]);
 export type SidebarHeaderAnimation = typeof SidebarHeaderAnimation.Type;
 
+const SidebarHexColor = Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6}$/));
+export const SidebarColorChoice = Schema.Union([
+  Schema.Struct({
+    source: Schema.Literal("palette"),
+    paletteId: Schema.String.check(Schema.isPattern(/^cp77-[a-z0-9-]+$/)),
+  }),
+  Schema.Struct({
+    source: Schema.Literal("custom"),
+    primary: SidebarHexColor,
+    secondary: SidebarHexColor,
+  }),
+]);
+export type SidebarColorChoice = typeof SidebarColorChoice.Type;
+
 export const SnapShotKeyChord = KeybindingShortcut.check(
   Schema.makeFilter(
     (shortcut) =>
@@ -507,6 +521,12 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   sidebarHeaderAnimation: Schema.NullOr(SidebarHeaderAnimation).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  sidebarFrameColors: Schema.NullOr(SidebarColorChoice).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  sidebarAnimationColors: Schema.NullOr(SidebarColorChoice).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   glassOpacity: GlassOpacity.pipe(
@@ -2171,6 +2191,8 @@ export const ClientSettingsPatch = Schema.Struct({
   environmentIdentificationMode: Schema.optionalKey(EnvironmentIdentificationMode),
   sidebarHeaderStyle: Schema.optionalKey(Schema.NullOr(SidebarHeaderStyle)),
   sidebarHeaderAnimation: Schema.optionalKey(Schema.NullOr(SidebarHeaderAnimation)),
+  sidebarFrameColors: Schema.optionalKey(Schema.NullOr(SidebarColorChoice)),
+  sidebarAnimationColors: Schema.optionalKey(Schema.NullOr(SidebarColorChoice)),
   glassOpacity: Schema.optionalKey(GlassOpacity),
   onboardingCompletedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   fontSizeInterface: Schema.optionalKey(InterfaceFontSize),
