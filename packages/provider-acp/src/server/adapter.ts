@@ -137,6 +137,10 @@ import {
   type T3AcpInstructionState,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  readAcpSessionOverlay,
+  recordSessionOverlayInjection,
+} from "@t3tools/provider-core/server/sessionOverlay";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
@@ -10060,6 +10064,17 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             );
           }
           if (sendRuntimeInstructions) {
+            // T3-only rules normally come from the T3 profile rule file, which survives compaction.
+            // Inject them here only when that file is missing, with the other session instructions.
+            const overlay =
+              String(driver) === "antigravity" ? readAcpSessionOverlay("antigravity") : null;
+            if (overlay) {
+              prompt.push({ type: "text", text: overlay.text });
+              recordSessionOverlayInjection(overlay, {
+                source: "acp.prompt.session-instructions",
+                threadId: String(turnInput.threadId),
+              });
+            }
             prompt.push({ type: "text", text: runtimeInstructions });
           }
           return {
