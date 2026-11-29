@@ -1,11 +1,12 @@
 // Author / Agent: Codex
 // Read-only native control probes. No model prompt, config writes or credential output.
+// Codex and Claude only: Antigravity quota comes from the official `agy -p /usage`
+// command, read by the router itself (t3-code-service routing/agy_usage.py).
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   ClaudeSettings,
   CodexSettings,
-  ProviderInstanceId,
   type ServerProviderUsageLimits,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -21,8 +22,6 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { probeClaudeCapabilities } from "../src/provider/ClaudeProvider.ts";
 import { withCodexAppServerClient } from "../src/provider/CodexProvider.ts";
-import { makeAntigravityUsageProbe } from "../src/provider/antigravityUsageLimits.ts";
-import { resolveAntigravityInstanceDirectories } from "../src/provider/antigravityAuthSupport.ts";
 import { claudeUsageResponseToLimits } from "../src/provider/claudeUsageLimits.ts";
 import { codexRateLimitsToLimits } from "../src/provider/codexUsageLimits.ts";
 
@@ -70,19 +69,6 @@ const providers = {
     return claudeUsageResponseToLimits({ response: result.usage, checkedAt: result.usageCheckedAt })
       .limits;
   }),
-  antigravity: Effect.gen(function* () {
-    const selected = instance("antigravity");
-    if (!selected || selected.config.authMethod !== "oauth-personal") return undefined;
-    const directories = yield* resolveAntigravityInstanceDirectories(
-      stateDir,
-      ProviderInstanceId.make(selected.id),
-    );
-    const usage = yield* makeAntigravityUsageProbe({
-      profileDirectory: directories.profile,
-      authMethod: "oauth-personal",
-    });
-    return yield* usage.probe;
-  }),
 };
 
 const sanitize = <E, R>(
@@ -112,7 +98,6 @@ const program = Effect.all(
   [
     sanitize("codex", providers.codex),
     sanitize("claudeAgent", providers.claudeAgent),
-    sanitize("antigravity", providers.antigravity),
   ],
   { concurrency: "unbounded" },
 );
