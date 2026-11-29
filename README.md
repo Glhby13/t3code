@@ -119,3 +119,7 @@ If you fork, redistribute, or build on T3 Code's source code:
 Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
 
 See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.
+
+## Custom fork notes
+
+This fork carries local patches on top of the official release, one commit per feature. The feature list, tests and upgrade steps live in Agent Core (`t3/features.yaml`, `t3/upgrade-playbook.md`). Do not install an official build or auto-update over it.
