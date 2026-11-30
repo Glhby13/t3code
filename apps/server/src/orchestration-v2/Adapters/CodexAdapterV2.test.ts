@@ -8347,265 +8347,302 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     durationMs: status === "completed" ? 30_000 : null,
   });
 
-  const interruptMidCommandTranscript = makeCodexReplayTranscript({
-    scenario: INTERRUPT_SCENARIO,
-    entries: [
-      ...codexReplayPreamble({
-        nativeThreadId: INTERRUPT_NATIVE_THREAD,
-        nativeTurnId: INTERRUPT_NATIVE_TURN,
-        prompt: INTERRUPT_PROMPT,
-      }),
-      {
-        type: "emit_inbound",
-        label: "item/started/command",
-        frame: {
-          method: "item/started",
-          params: {
-            item: interruptCommandItem("inProgress"),
-            threadId: INTERRUPT_NATIVE_THREAD,
-            turnId: INTERRUPT_NATIVE_TURN,
-            startedAtMs: 1782622440500,
-          },
-        },
-      },
-      {
-        type: "expect_outbound",
-        label: "turn/interrupt",
-        frame: {
-          id: 4,
-          method: "turn/interrupt",
-          params: {
-            threadId: INTERRUPT_NATIVE_THREAD,
-            turnId: INTERRUPT_NATIVE_TURN,
-          },
-        },
-      },
-      {
-        type: "emit_inbound",
-        label: "turn/interrupt",
-        frame: { id: 4, result: {} },
-      },
-      {
-        type: "emit_inbound",
-        label: "item/started/command-two-after-interrupt-response",
-        frame: {
-          method: "item/started",
-          params: {
-            item: {
-              ...interruptCommandItem("inProgress"),
-              id: INTERRUPT_COMMAND_ITEM_TWO,
-              command: INTERRUPT_COMMAND_TWO,
-              processId: "57681",
-              commandActions: [{ type: "unknown", command: INTERRUPT_COMMAND_TWO }],
-            },
-            threadId: INTERRUPT_NATIVE_THREAD,
-            turnId: INTERRUPT_NATIVE_TURN,
-            startedAtMs: 1782622440600,
-          },
-        },
-      },
-      {
-        type: "emit_inbound",
-        label: "turn/completed",
-        frame: {
-          method: "turn/completed",
-          params: {
-            threadId: INTERRUPT_NATIVE_THREAD,
-            turn: makeCodexReplayTurn({
-              id: INTERRUPT_NATIVE_TURN,
-              status: "interrupted",
-            }),
-          },
-        },
-      },
-      {
-        type: "expect_outbound",
-        label: "thread/backgroundTerminals/terminate/one",
-        frame: {
-          id: 5,
-          method: "thread/backgroundTerminals/terminate",
-          params: { threadId: INTERRUPT_NATIVE_THREAD, processId: "57680" },
-        },
-      },
-      {
-        type: "emit_inbound",
-        label: "thread/backgroundTerminals/terminate/one",
-        frame: { id: 5, result: { terminated: false } },
-      },
-      {
-        type: "expect_outbound",
-        label: "thread/backgroundTerminals/list/after-false",
-        frame: {
-          id: 6,
-          method: "thread/backgroundTerminals/list",
-          params: { threadId: INTERRUPT_NATIVE_THREAD },
-        },
-      },
-      {
-        type: "emit_inbound",
-        label: "thread/backgroundTerminals/list/after-false",
-        frame: { id: 6, result: { data: [], nextCursor: null } },
-      },
-      {
-        type: "expect_outbound",
-        label: "thread/backgroundTerminals/terminate/two",
-        frame: {
-          id: 7,
-          method: "thread/backgroundTerminals/terminate",
-          params: { threadId: INTERRUPT_NATIVE_THREAD, processId: "57681" },
-        },
-      },
-      {
-        type: "emit_inbound",
-        label: "thread/backgroundTerminals/terminate/two",
-        frame: { id: 7, result: { terminated: true } },
-      },
-      {
-        type: "emit_inbound",
-        label: "item/completed/command-late",
-        afterMs: 30_000,
-        frame: {
-          method: "item/completed",
-          params: {
-            item: interruptCommandItem("completed"),
-            threadId: INTERRUPT_NATIVE_THREAD,
-            turnId: INTERRUPT_NATIVE_TURN,
-            completedAtMs: 1782622465500,
-          },
-        },
-      },
-    ],
-  });
-
-  it.effect("contains commands that start before and after the interrupt response", () =>
-    Effect.gen(function* () {
-      const harness = yield* makeCodexReplayHarness(interruptMidCommandTranscript);
-      const now = yield* DateTime.now;
-
-      yield* harness.runtime.startTurn(
-        makeCodexTestTurnInput({
-          threadId: harness.threadId,
-          providerThread: harness.providerThread,
-          now,
-          attemptId: RunAttemptId.make("attempt-codex-interrupt-mid-command"),
-          text: INTERRUPT_PROMPT,
+  const makeInterruptMidCommandTranscript = (reportsProcessId: boolean) => {
+    const firstTerminateId = reportsProcessId ? 5 : 6;
+    return makeCodexReplayTranscript({
+      scenario: INTERRUPT_SCENARIO,
+      entries: [
+        ...codexReplayPreamble({
+          nativeThreadId: INTERRUPT_NATIVE_THREAD,
+          nativeTurnId: INTERRUPT_NATIVE_TURN,
+          prompt: INTERRUPT_PROMPT,
         }),
-      );
+        {
+          type: "emit_inbound",
+          label: "item/started/command",
+          frame: {
+            method: "item/started",
+            params: {
+              item: {
+                ...interruptCommandItem("inProgress"),
+                processId: reportsProcessId ? "57680" : undefined,
+              },
+              threadId: INTERRUPT_NATIVE_THREAD,
+              turnId: INTERRUPT_NATIVE_TURN,
+              startedAtMs: 1782622440500,
+            },
+          },
+        },
+        {
+          type: "expect_outbound",
+          label: "turn/interrupt",
+          frame: {
+            id: 4,
+            method: "turn/interrupt",
+            params: {
+              threadId: INTERRUPT_NATIVE_THREAD,
+              turnId: INTERRUPT_NATIVE_TURN,
+            },
+          },
+        },
+        {
+          type: "emit_inbound",
+          label: "turn/interrupt",
+          frame: { id: 4, result: {} },
+        },
+        {
+          type: "emit_inbound",
+          label: "item/started/command-two-after-interrupt-response",
+          frame: {
+            method: "item/started",
+            params: {
+              item: {
+                ...interruptCommandItem("inProgress"),
+                id: INTERRUPT_COMMAND_ITEM_TWO,
+                command: INTERRUPT_COMMAND_TWO,
+                processId: "57681",
+                commandActions: [{ type: "unknown", command: INTERRUPT_COMMAND_TWO }],
+              },
+              threadId: INTERRUPT_NATIVE_THREAD,
+              turnId: INTERRUPT_NATIVE_TURN,
+              startedAtMs: 1782622440600,
+            },
+          },
+        },
+        {
+          type: "emit_inbound",
+          label: "turn/completed",
+          frame: {
+            method: "turn/completed",
+            params: {
+              threadId: INTERRUPT_NATIVE_THREAD,
+              turn: makeCodexReplayTurn({
+                id: INTERRUPT_NATIVE_TURN,
+                status: "interrupted",
+              }),
+            },
+          },
+        },
+        ...(reportsProcessId
+          ? []
+          : [
+              {
+                type: "expect_outbound" as const,
+                label: "resolve-command-process-id",
+                frame: {
+                  id: 5,
+                  method: "thread/backgroundTerminals/list",
+                  params: { threadId: INTERRUPT_NATIVE_THREAD },
+                },
+              },
+              {
+                type: "emit_inbound" as const,
+                label: "resolve-command-process-id",
+                frame: {
+                  id: 5,
+                  result: {
+                    data: [
+                      { itemId: "unrelated-command", processId: "11993" },
+                      { itemId: INTERRUPT_COMMAND_ITEM, processId: "57680" },
+                    ],
+                    nextCursor: null,
+                  },
+                },
+              },
+            ]),
+        {
+          type: "expect_outbound",
+          label: "thread/backgroundTerminals/terminate/one",
+          frame: {
+            id: firstTerminateId,
+            method: "thread/backgroundTerminals/terminate",
+            params: { threadId: INTERRUPT_NATIVE_THREAD, processId: "57680" },
+          },
+        },
+        {
+          type: "emit_inbound",
+          label: "thread/backgroundTerminals/terminate/one",
+          frame: { id: firstTerminateId, result: { terminated: false } },
+        },
+        {
+          type: "expect_outbound",
+          label: "thread/backgroundTerminals/list/after-false",
+          frame: {
+            id: firstTerminateId + 1,
+            method: "thread/backgroundTerminals/list",
+            params: { threadId: INTERRUPT_NATIVE_THREAD },
+          },
+        },
+        {
+          type: "emit_inbound",
+          label: "thread/backgroundTerminals/list/after-false",
+          frame: { id: firstTerminateId + 1, result: { data: [], nextCursor: null } },
+        },
+        {
+          type: "expect_outbound",
+          label: "thread/backgroundTerminals/terminate/two",
+          frame: {
+            id: firstTerminateId + 2,
+            method: "thread/backgroundTerminals/terminate",
+            params: { threadId: INTERRUPT_NATIVE_THREAD, processId: "57681" },
+          },
+        },
+        {
+          type: "emit_inbound",
+          label: "thread/backgroundTerminals/terminate/two",
+          frame: { id: firstTerminateId + 2, result: { terminated: true } },
+        },
+        {
+          type: "emit_inbound",
+          label: "item/completed/command-late",
+          afterMs: 30_000,
+          frame: {
+            method: "item/completed",
+            params: {
+              item: interruptCommandItem("completed"),
+              threadId: INTERRUPT_NATIVE_THREAD,
+              turnId: INTERRUPT_NATIVE_TURN,
+              completedAtMs: 1782622465500,
+            },
+          },
+        },
+      ],
+    });
+  };
 
-      yield* harness.until(() =>
-        harness.events.some(
-          (event) =>
+  it.effect.each([true, false])(
+    "contains commands across the interrupt response (process id: %s)",
+    (reportsProcessId) =>
+      Effect.gen(function* () {
+        const harness = yield* makeCodexReplayHarness(
+          makeInterruptMidCommandTranscript(reportsProcessId),
+        );
+        const now = yield* DateTime.now;
+
+        yield* harness.runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now,
+            attemptId: RunAttemptId.make("attempt-codex-interrupt-mid-command"),
+            text: INTERRUPT_PROMPT,
+          }),
+        );
+
+        yield* harness.until(() =>
+          harness.events.some(
+            (event) =>
+              event.type === "turn_item.updated" &&
+              event.turnItem.type === "command_execution" &&
+              event.turnItem.status === "running",
+          ),
+        );
+
+        const providerTurnId = harness.events.find(
+          (
+            event,
+          ): event is Extract<
+            ProviderAdapter.ProviderAdapterV2Event,
+            { type: "provider_turn.updated" }
+          > => event.type === "provider_turn.updated",
+        )?.providerTurn.id;
+        assert.isDefined(providerTurnId);
+
+        yield* harness.runtime.interruptTurn({
+          providerThread: harness.providerThread,
+          providerTurnId,
+        });
+
+        yield* harness.awaitTerminal(1);
+        assert.equal(harness.terminalEvents()[0]?.status, "interrupted");
+
+        const terminalIndex = harness.events.findIndex((event) => event.type === "turn.terminal");
+        assert.isAtLeast(terminalIndex, 0);
+
+        let lastCommandBeforeTerminal:
+          | Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn_item.updated" }>
+          | undefined;
+        for (let index = 0; index < terminalIndex; index++) {
+          const event = harness.events[index];
+          if (event?.type === "turn_item.updated" && event.turnItem.type === "command_execution") {
+            lastCommandBeforeTerminal = event;
+          }
+        }
+        assert.isDefined(lastCommandBeforeTerminal);
+        assert.equal(lastCommandBeforeTerminal.turnItem.status, "interrupted");
+        assert.isNotNull(lastCommandBeforeTerminal.turnItem.completedAt);
+
+        const interruptedCommandsBeforeTerminal = harness.events
+          .slice(0, terminalIndex)
+          .flatMap((event) =>
             event.type === "turn_item.updated" &&
             event.turnItem.type === "command_execution" &&
-            event.turnItem.status === "running",
-        ),
-      );
+            event.turnItem.status === "interrupted"
+              ? [event.turnItem.input]
+              : [],
+          )
+          .sort();
+        assert.deepEqual(
+          interruptedCommandsBeforeTerminal,
+          [INTERRUPT_COMMAND, INTERRUPT_COMMAND_TWO].sort(),
+        );
 
-      const providerTurnId = harness.events.find(
-        (
-          event,
-        ): event is Extract<
-          ProviderAdapter.ProviderAdapterV2Event,
-          { type: "provider_turn.updated" }
-        > => event.type === "provider_turn.updated",
-      )?.providerTurn.id;
-      assert.isDefined(providerTurnId);
+        const interruptedCommandIndex = harness.events.findIndex(
+          (event, index) =>
+            index < terminalIndex &&
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "command_execution" &&
+            event.turnItem.status === "interrupted",
+        );
+        assert.isAbove(
+          terminalIndex,
+          interruptedCommandIndex,
+          "command terminalization must precede turn.terminal",
+        );
 
-      yield* harness.runtime.interruptTurn({
-        providerThread: harness.providerThread,
-        providerTurnId,
-      });
+        assert.isFalse(yield* harness.hasPendingBackgroundWork);
+        assert.lengthOf(harness.continuationRequests, 0);
 
-      yield* harness.awaitTerminal(1);
-      assert.equal(harness.terminalEvents()[0]?.status, "interrupted");
-
-      const terminalIndex = harness.events.findIndex((event) => event.type === "turn.terminal");
-      assert.isAtLeast(terminalIndex, 0);
-
-      let lastCommandBeforeTerminal:
-        | Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn_item.updated" }>
-        | undefined;
-      for (let index = 0; index < terminalIndex; index++) {
-        const event = harness.events[index];
-        if (event?.type === "turn_item.updated" && event.turnItem.type === "command_execution") {
-          lastCommandBeforeTerminal = event;
+        yield* TestClock.adjust("30 seconds");
+        for (let attempt = 0; attempt < 100; attempt++) {
+          yield* Effect.yieldNow;
         }
-      }
-      assert.isDefined(lastCommandBeforeTerminal);
-      assert.equal(lastCommandBeforeTerminal.turnItem.status, "interrupted");
-      assert.isNotNull(lastCommandBeforeTerminal.turnItem.completedAt);
+        assert.lengthOf(harness.continuationRequests, 0);
+        assert.isFalse(yield* harness.hasPendingBackgroundWork);
+        assert.lengthOf(harness.terminalEvents(), 1);
 
-      const interruptedCommandsBeforeTerminal = harness.events
-        .slice(0, terminalIndex)
-        .flatMap((event) =>
-          event.type === "turn_item.updated" &&
-          event.turnItem.type === "command_execution" &&
-          event.turnItem.status === "interrupted"
-            ? [event.turnItem.input]
-            : [],
-        )
-        .sort();
-      assert.deepEqual(
-        interruptedCommandsBeforeTerminal,
-        [INTERRUPT_COMMAND, INTERRUPT_COMMAND_TWO].sort(),
-      );
+        const postTerminalCommandUpdates = harness.events.filter(
+          (event, index) =>
+            index > terminalIndex &&
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "command_execution",
+        );
+        assert.lengthOf(
+          postTerminalCommandUpdates,
+          0,
+          "late item/completed after interrupt must not project",
+        );
 
-      const interruptedCommandIndex = harness.events.findIndex(
-        (event, index) =>
-          index < terminalIndex &&
-          event.type === "turn_item.updated" &&
-          event.turnItem.type === "command_execution" &&
-          event.turnItem.status === "interrupted",
-      );
-      assert.isAbove(
-        terminalIndex,
-        interruptedCommandIndex,
-        "command terminalization must precede turn.terminal",
-      );
-
-      assert.isFalse(yield* harness.hasPendingBackgroundWork);
-      assert.lengthOf(harness.continuationRequests, 0);
-
-      yield* TestClock.adjust("30 seconds");
-      for (let attempt = 0; attempt < 100; attempt++) {
-        yield* Effect.yieldNow;
-      }
-      assert.lengthOf(harness.continuationRequests, 0);
-      assert.isFalse(yield* harness.hasPendingBackgroundWork);
-      assert.lengthOf(harness.terminalEvents(), 1);
-
-      const postTerminalCommandUpdates = harness.events.filter(
-        (event, index) =>
-          index > terminalIndex &&
-          event.type === "turn_item.updated" &&
-          event.turnItem.type === "command_execution",
-      );
-      assert.lengthOf(
-        postTerminalCommandUpdates,
-        0,
-        "late item/completed after interrupt must not project",
-      );
-
-      const commandUpdates = harness.events.filter(
-        (
-          event,
-        ): event is Extract<
-          ProviderAdapter.ProviderAdapterV2Event,
-          { type: "turn_item.updated" }
-        > => event.type === "turn_item.updated" && event.turnItem.type === "command_execution",
-      );
-      assert.isAtLeast(commandUpdates.length, 2, "start + interrupt terminalization");
-      assert.equal(commandUpdates[commandUpdates.length - 1]?.turnItem.status, "interrupted");
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          IdAllocator.layer,
-          McpProviderSessions.layer,
-          NodeServices.layer,
-          NodeCrypto.layer,
+        const commandUpdates = harness.events.filter(
+          (
+            event,
+          ): event is Extract<
+            ProviderAdapter.ProviderAdapterV2Event,
+            { type: "turn_item.updated" }
+          > => event.type === "turn_item.updated" && event.turnItem.type === "command_execution",
+        );
+        assert.isAtLeast(commandUpdates.length, 2, "start + interrupt terminalization");
+        assert.equal(commandUpdates[commandUpdates.length - 1]?.turnItem.status, "interrupted");
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
         ),
       ),
-    ),
   );
 
   const interruptSubagentCommandTranscript = makeCodexReplayTranscript({

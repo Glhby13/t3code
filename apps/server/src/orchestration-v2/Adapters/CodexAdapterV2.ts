@@ -325,6 +325,7 @@ const CodexBackgroundTerminalsListResponse = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
       processId: Schema.String,
+      itemId: Schema.optional(Schema.String),
     }),
   ),
   nextCursor: Schema.NullOr(Schema.String),
@@ -9090,27 +9091,78 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
               const containedTerminalKeys = new Set<string>();
               const attemptedTerminalKeys = new Set<string>();
+              const resolvedProcessIds = new Map<string, string>();
               const collectTrackedTerminals = Effect.fn("CodexAdapterV2.collectTrackedTerminals")(
                 function* (targets: typeof interruptTargets) {
+                  const itemsByThread = new Map<string, Map<string, string | undefined>>();
+                  const runningItems = yield* Ref.get(runningCommandItemsByTurn);
+                  for (const target of targets) {
+                    const nativeThreadId = yield* getNativeThreadId(target.context.providerThread);
+                    const items = itemsByThread.get(nativeThreadId) ?? new Map();
+                    itemsByThread.set(nativeThreadId, items);
+                    for (const item of runningItems.get(target.context.nativeTurnId)?.values() ??
+                      []) {
+                      items.set(
+                        item.id,
+                        item.processId ?? resolvedProcessIds.get(`${nativeThreadId}:${item.id}`),
+                      );
+                    }
+                  }
+
                   const trackedTerminals = new Map<
                     string,
                     { readonly nativeThreadId: string; readonly processId: string }
                   >();
-                  const runningItems = yield* Ref.get(runningCommandItemsByTurn);
-                  for (const target of targets) {
-                    const nativeThreadId = yield* getNativeThreadId(target.context.providerThread);
-                    const items = runningItems.get(target.context.nativeTurnId);
-                    for (const item of items?.values() ?? []) {
-                      if (item.processId !== undefined) {
-                        trackedTerminals.set(`${nativeThreadId}:${item.processId}`, {
-                          nativeThreadId,
-                          processId: item.processId,
-                        });
-                      }
+                  for (const [nativeThreadId, items] of itemsByThread) {
+                    // Some Codex builds omit processId at item/started. Recover it only
+                    // from a terminal that belongs to this exact tracked command.
+                    if ([...items.values()].includes(undefined)) {
+                      let cursor: string | null = null;
+                      do {
+                        const response: unknown = yield* client.raw
+                          .request("thread/backgroundTerminals/list", {
+                            threadId: nativeThreadId,
+                            ...(cursor === null ? {} : { cursor }),
+                          })
+                          .pipe(
+                            Effect.catchTags({
+                              CodexAppServerProcessExitedError: () =>
+                                Effect.succeed({ data: [], nextCursor: null }),
+                              CodexAppServerInputStreamEndedError: () =>
+                                Effect.succeed({ data: [], nextCursor: null }),
+                              CodexAppServerRequestError: (error) =>
+                                error.code === -32601 || isCodexThreadNotFoundError(error)
+                                  ? Effect.succeed({ data: [], nextCursor: null })
+                                  : Effect.fail(error),
+                            }),
+                          );
+                        const page: CodexBackgroundTerminalsListPage =
+                          yield* decodeCodexBackgroundTerminalsListResponse(response);
+                        for (const { itemId, processId } of page.data) {
+                          if (
+                            itemId === undefined ||
+                            !items.has(itemId) ||
+                            items.get(itemId) !== undefined
+                          ) {
+                            continue;
+                          }
+                          items.set(itemId, processId);
+                          resolvedProcessIds.set(`${nativeThreadId}:${itemId}`, processId);
+                        }
+                        cursor = page.nextCursor;
+                      } while (cursor !== null);
+                    }
+                    for (const processId of items.values()) {
+                      if (processId === undefined) continue;
+                      trackedTerminals.set(`${nativeThreadId}:${processId}`, {
+                        nativeThreadId,
+                        processId,
+                      });
                     }
                   }
                   return trackedTerminals;
                 },
+                Effect.timeout("10 seconds"),
               );
               const terminateTrackedTerminals = Effect.fn(
                 "CodexAdapterV2.terminateTrackedTerminals",
