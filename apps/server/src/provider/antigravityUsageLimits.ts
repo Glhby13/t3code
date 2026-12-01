@@ -10,6 +10,7 @@ import type {
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
 import {
   makeUnavailableUsageLimits,
@@ -25,6 +26,17 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 // Print-mode /usage is non-interactive since 1.1.11; 1.5.1 is what upstream requires.
 const MIN_VERSION = [1, 5, 1] as const;
 const READ_TIMEOUT = "30 seconds";
+
+// When sign-in does not finish in about 10 seconds (sleep, no network), `agy -p` starts
+// interactive OAuth and opens a browser. This unattended read must never do that, so on
+// macOS it runs where no launcher can start; the Keychain stays readable. If the sandbox
+// cannot start, `agy` does not run.
+const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
+const NO_BROWSER_PROFILE =
+  "(version 1)(allow default)(deny lsopen)(deny appleevent-send)" +
+  '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript"))';
+// sandbox-exec reports EX_OSERR when it cannot start the sandbox or the program.
+const SANDBOX_START_FAILED = 71;
 
 const BUCKETS = {
   "gemini-5h": { family: "Gemini", kind: "session", minutes: 300, window: "5h" },
@@ -128,6 +140,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   readonly hasInstanceEnvironment: boolean;
 }) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const sandboxed = (yield* HostProcess.Platform) === "darwin";
   const binary = input.binaryPath.trim() || "agy";
   // The CLI must answer for its own sign-in, never for a T3 session profile.
   const environment = { ...input.environment };
@@ -136,11 +149,15 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   const run = (args: ReadonlyArray<string>) =>
     spawnAndCollect(
       binary,
-      ChildProcess.make(binary, [...args], {
-        cwd: NodeOS.tmpdir(),
-        env: environment,
-        extendEnv: false,
-      }),
+      ChildProcess.make(
+        sandboxed ? SANDBOX_EXEC : binary,
+        sandboxed ? ["-p", NO_BROWSER_PROFILE, binary, ...args] : [...args],
+        {
+          cwd: NodeOS.tmpdir(),
+          env: environment,
+          extendEnv: false,
+        },
+      ),
     ).pipe(Effect.scoped, Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
   const read = Effect.gen(function* () {
@@ -155,6 +172,9 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       );
     }
     const version = yield* run(["--version"]);
+    if (sandboxed && version.code === SANDBOX_START_FAILED) {
+      return failed("probeFailed", "Antigravity limits could not be read from the agy CLI.");
+    }
     if (version.code !== 0 || !supportsAntigravityUsageCommand(version.stdout)) {
       return failed("unsupported", "Antigravity limits need the agy CLI 1.5.1 or newer.");
     }

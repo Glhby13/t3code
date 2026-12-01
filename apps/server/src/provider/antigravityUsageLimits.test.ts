@@ -1,6 +1,7 @@
 // Author / Agent: Claude Code (claude-sonnet-5-5)
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -74,7 +75,7 @@ describe("antigravity usage limits from the official CLI", () => {
   });
 
   it.layer(NodeServices.layer)("probe", (it) => {
-    const fakeAgy = (version: string, stdout: string) =>
+    const fakeAgy = (version: string, stdout: string, beforeUsage = "") =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -84,7 +85,7 @@ describe("antigravity usage limits from the official CLI", () => {
         yield* fs.writeFileString(
           binary,
           `#!/bin/sh\nif [ "$1" = "--version" ]; then echo ${version}; exit 0; fi\n` +
-            `[ -n "$GEMINI_HOME" ] && exit 9\ncat "${directory}/usage.json"\n`,
+            `[ -n "$GEMINI_HOME" ] && exit 9\n${beforeUsage}cat "${directory}/usage.json"\n`,
         );
         yield* fs.chmod(binary, 0o700);
         return binary;
@@ -106,6 +107,22 @@ describe("antigravity usage limits from the official CLI", () => {
         assert.isUndefined(limits.unavailable);
         assert.strictEqual(limits.windows.length, 3);
       }),
+    );
+
+    // `open --help` only prints help, so nothing opens even if the sandbox were missing.
+    it.effect.skipIf(HostProcess.Platform.defaultValue() !== "darwin")(
+      "cannot launch a browser while reading usage on macOS",
+      () =>
+        Effect.gen(function* () {
+          const binary = yield* fakeAgy(
+            "1.5.20",
+            output(),
+            `/usr/bin/open --help >/dev/null 2>"$0.open"\n` +
+              `grep -q "not permitted" "$0.open" || exit 7\n`,
+          );
+          const limits = yield* read(binary);
+          assert.isUndefined(limits.unavailable);
+        }),
     );
 
     it.effect("fails closed without running /usage or leaking CLI output", () =>
