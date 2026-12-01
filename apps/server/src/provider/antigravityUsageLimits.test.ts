@@ -125,6 +125,26 @@ describe("antigravity usage limits from the official CLI", () => {
         }),
     );
 
+    it.effect.skipIf(HostProcess.Platform.defaultValue() !== "darwin")(
+      "hides the MCP config so agy cannot start any server on macOS",
+      () =>
+        Effect.gen(function* () {
+          const binary = yield* fakeAgy(
+            "1.5.20",
+            output(),
+            `config="$(cd "$(dirname "$0")" && pwd -P)/mcp_config.json"\n` +
+              `echo '{}' 2>/dev/null >"$config" && exit 7\n` +
+              `cat "$config" 2>"$0.mcp" && exit 8\n` +
+              `grep -q "not permitted" "$0.mcp" || exit 9\n`,
+          );
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          yield* fs.writeFileString(path.join(path.dirname(binary), "mcp_config.json"), "{}");
+          const limits = yield* read(binary);
+          assert.isUndefined(limits.unavailable);
+        }),
+    );
+
     it.effect("fails closed without running /usage or leaking CLI output", () =>
       Effect.gen(function* () {
         const old = yield* read(yield* fakeAgy("1.4.5", output()));

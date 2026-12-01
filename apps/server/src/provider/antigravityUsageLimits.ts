@@ -27,14 +27,14 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 const MIN_VERSION = [1, 5, 1] as const;
 const READ_TIMEOUT = "30 seconds";
 
-// When sign-in does not finish in about 10 seconds (sleep, no network), `agy -p` starts
-// interactive OAuth and opens a browser. This unattended read must never do that, so on
-// macOS it runs where no launcher can start; the Keychain stays readable. If the sandbox
-// cannot start, `agy` does not run.
+// On macOS this unattended read must not open a browser (`agy` starts OAuth when sign-in
+// takes over ~10s) or start MCP servers, so their launchers and config files are denied.
+// The Keychain stays readable; if the sandbox cannot start, `agy` does not run.
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 const NO_BROWSER_PROFILE =
   "(version 1)(allow default)(deny lsopen)(deny appleevent-send)" +
-  '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript"))';
+  '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript"))' +
+  '(deny file-read* file-write* (regex #"/mcp(_config)?\\.json$"))';
 // sandbox-exec reports EX_OSERR when it cannot start the sandbox or the program.
 const SANDBOX_START_FAILED = 71;
 
