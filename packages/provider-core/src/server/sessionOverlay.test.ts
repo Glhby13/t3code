@@ -58,4 +58,34 @@ describe("readAcpSessionOverlay", () => {
     NodeFS.writeFileSync(NodePath.join(config, "rules", "90-t3-only.md"), "aturan\n");
     expect(readAcpSessionOverlay("antigravity", env)).toBeNull();
   });
+
+  it("respects explicit baseDir or T3CODE_HOME instead of HOME", () => {
+    const home = tmp();
+    const customBase = tmp();
+    const rules = NodePath.join(customBase, "session-rules");
+    NodeFS.mkdirSync(rules, { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(rules, "antigravity.md"), "aturan-custom\n");
+
+    const envHomeOnly = { HOME: home } as NodeJS.ProcessEnv;
+    expect(readAcpSessionOverlay("antigravity", envHomeOnly, customBase)?.text).toBe(
+      "aturan-custom",
+    );
+
+    const envWithT3Home = { HOME: home, T3CODE_HOME: customBase } as NodeJS.ProcessEnv;
+    expect(readAcpSessionOverlay("antigravity", envWithT3Home)?.text).toBe("aturan-custom");
+
+    const profileRules = NodePath.join(
+      customBase,
+      "userdata",
+      "providers",
+      "antigravity",
+      "p2",
+      "config",
+      "rules",
+    );
+    NodeFS.mkdirSync(profileRules, { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(profileRules, "90-t3-only.md"), "aturan-custom\n");
+    expect(readAcpSessionOverlay("antigravity", envHomeOnly, customBase)).toBeNull();
+    expect(readAcpSessionOverlay("antigravity", envWithT3Home)).toBeNull();
+  });
 });
