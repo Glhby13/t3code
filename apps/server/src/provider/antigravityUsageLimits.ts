@@ -1,9 +1,13 @@
-// Author / Agent: Claude Code (claude-sonnet-5-5)
-// Quota only from `agy -p /usage` (no credentials or internal Google API), failing closed:
-// an old CLI may send "/usage" to a model. It cannot name its account, so only a plain
-// personal sign-in without instance environment is read, and raw output is never shown.
+// Author / Agent: Claude Code (claude-sonnet-5-5), updated Antigravity (Gemini 4 Neon)
+// Quota only from official `agy usage --json` (fallback `agy -p /usage`) inside sandbox-exec,
+// reusing fresh shared ~/.agent-usage-bar/agy-cache.json (<10m) and respecting shared circuit breaker
+// (agy-backoff.json) & lock (agy-probe.lock). No credentials or internal Google APIs.
 
+// @effect-diagnostics-next-line nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
+// @effect-diagnostics-next-line nodeBuiltinImport:off
+import * as NodePath from "node:path";
 
 import type {
   AntigravitySettings,
@@ -133,6 +137,204 @@ export function antigravityUsageWindows(
   return seen.size === Object.keys(BUCKETS).length ? windows : undefined;
 }
 
+const SHARED_CACHE_TTL_MS = 10 * 60 * 1000;
+const LOCK_STALE_MS = 60 * 1000;
+
+function readSharedBarCache(
+  home: string | undefined,
+  nowMs: number,
+): { checkedAt: string; windows: ServerProviderUsageWindow[] } | undefined {
+  if (!home) return undefined;
+  const cachePath = NodePath.join(home, ".agent-usage-bar", "agy-cache.json");
+  try {
+    if (!NodeFS.existsSync(cachePath)) return undefined;
+    const raw = JSON.parse(NodeFS.readFileSync(cachePath, "utf8")) as {
+      updatedAt?: string;
+      groups?: Array<{
+        name?: string;
+        buckets?: Array<{
+          id?: string;
+          title?: string;
+          windowKey?: string;
+          usedPct?: number;
+          resetsAt?: string;
+          disabled?: boolean;
+        }>;
+      }>;
+    };
+    const stat = NodeFS.statSync(cachePath);
+    const updatedMs = raw.updatedAt ? Date.parse(raw.updatedAt) : stat.mtimeMs;
+    if (
+      !Number.isFinite(updatedMs) ||
+      nowMs - updatedMs < 0 ||
+      nowMs - updatedMs > SHARED_CACHE_TTL_MS
+    ) {
+      return undefined;
+    }
+    const windows: ServerProviderUsageWindow[] = [];
+    for (const group of raw.groups ?? []) {
+      const gName = (group.name ?? "").toLowerCase().includes("gemini")
+        ? "Gemini"
+        : (group.name ?? "").toLowerCase().includes("claude") &&
+            (group.name ?? "").toLowerCase().includes("gpt")
+          ? "Claude & GPT"
+          : group.name?.trim() || "Antigravity";
+      for (const b of group.buckets ?? []) {
+        if (!b.id || b.disabled || typeof b.usedPct !== "number" || !Number.isFinite(b.usedPct))
+          continue;
+        const win = (b.windowKey ?? "").toLowerCase();
+        const kind: ServerProviderUsageWindow["kind"] =
+          win === "5h" || win === "session"
+            ? "session"
+            : win === "weekly" || win === "7d"
+              ? "weekly"
+              : "other";
+        const mins = win === "5h" ? 300 : win === "weekly" ? 10080 : undefined;
+        const label =
+          win === "5h" || b.id.endsWith("-5h")
+            ? `${gName} · 5-hour`
+            : win === "weekly" || b.id.endsWith("-weekly")
+              ? `${gName} · Weekly`
+              : `${gName} · ${b.title || b.id}`;
+        const parsedReset = b.resetsAt ? DateTime.make(b.resetsAt) : Option.none();
+        const resetsAt = Option.isSome(parsedReset)
+          ? DateTime.formatIso(parsedReset.value)
+          : undefined;
+        windows.push({
+          id: b.id,
+          label,
+          kind,
+          usedPercent: Math.max(0, Math.min(100, b.usedPct)),
+          ...(resetsAt ? { resetsAt } : {}),
+          ...(mins !== undefined ? { windowDurationMins: mins } : {}),
+        });
+      }
+    }
+    if (windows.length === 0) return undefined;
+    return { checkedAt: DateTime.formatIso(DateTime.makeUnsafe(updatedMs)), windows };
+  } catch {
+    return undefined;
+  }
+}
+
+function isSharedBackoffBlocked(home: string | undefined, nowMs: number): boolean {
+  if (!home) return false;
+  const backoffPath = NodePath.join(home, ".agent-usage-bar", "agy-backoff.json");
+  try {
+    if (!NodeFS.existsSync(backoffPath)) return false;
+    const raw = JSON.parse(NodeFS.readFileSync(backoffPath, "utf8")) as {
+      hardPaused?: boolean;
+      nextAllowedEpoch?: number;
+    };
+    return Boolean(raw.hardPaused) || nowMs / 1000 < Number(raw.nextAllowedEpoch ?? 0);
+  } catch {
+    return false;
+  }
+}
+
+function recordSharedBackoff(
+  home: string | undefined,
+  nowMs: number,
+  ok: boolean,
+  errMsg = "",
+): void {
+  if (!home) return;
+  const barDir = NodePath.join(home, ".agent-usage-bar");
+  const backoffPath = NodePath.join(barDir, "agy-backoff.json");
+  try {
+    let prev = {
+      consecutiveFailures: 0,
+      nextAllowedEpoch: 0,
+      hardPaused: false,
+      lastError: null as string | null,
+    };
+    if (NodeFS.existsSync(backoffPath)) {
+      try {
+        const parsed = JSON.parse(NodeFS.readFileSync(backoffPath, "utf8")) as Partial<typeof prev>;
+        prev = {
+          consecutiveFailures: Number(parsed.consecutiveFailures ?? 0),
+          nextAllowedEpoch: Number(parsed.nextAllowedEpoch ?? 0),
+          hardPaused: Boolean(parsed.hardPaused),
+          lastError: typeof parsed.lastError === "string" ? parsed.lastError : null,
+        };
+      } catch {
+        // ignore
+      }
+    }
+    if (ok) {
+      if (!prev.consecutiveFailures && !prev.hardPaused && !prev.nextAllowedEpoch) return;
+      prev = { consecutiveFailures: 0, nextAllowedEpoch: 0, hardPaused: false, lastError: null };
+    } else {
+      const low = errMsg.toLowerCase();
+      const isAuthTos =
+        low.includes("403") ||
+        low.includes("permission_denied") ||
+        low.includes("tos_violation") ||
+        low.includes("suspended") ||
+        low.includes("unauthorized") ||
+        low.includes("forbidden");
+      const failures = prev.consecutiveFailures + 1;
+      const nowSec = nowMs / 1000;
+      if (isAuthTos) {
+        prev = {
+          consecutiveFailures: failures,
+          nextAllowedEpoch: nowSec + 86400,
+          hardPaused: true,
+          lastError: errMsg.slice(0, 200),
+        };
+      } else {
+        const delay = Math.min(7200, 900 * Math.pow(2, Math.min(3, Math.max(0, failures - 1))));
+        prev = {
+          consecutiveFailures: failures,
+          nextAllowedEpoch: nowSec + delay,
+          hardPaused: false,
+          lastError: errMsg.slice(0, 200),
+        };
+      }
+    }
+    NodeFS.mkdirSync(barDir, { recursive: true });
+    const tmp = `${backoffPath}.tmp`;
+    NodeFS.writeFileSync(tmp, JSON.stringify(prev, null, 2), { mode: 0o600 });
+    NodeFS.renameSync(tmp, backoffPath);
+  } catch {
+    // ignore
+  }
+}
+
+function acquireSharedLock(home: string | undefined, nowMs: number): string | undefined | false {
+  if (!home) return undefined;
+  const barDir = NodePath.join(home, ".agent-usage-bar");
+  const lockPath = NodePath.join(barDir, "agy-probe.lock");
+  try {
+    NodeFS.mkdirSync(barDir, { recursive: true });
+    if (NodeFS.existsSync(lockPath) && nowMs - NodeFS.statSync(lockPath).mtimeMs > LOCK_STALE_MS) {
+      try {
+        NodeFS.unlinkSync(lockPath);
+      } catch {
+        // ignore
+      }
+    }
+    const fd = NodeFS.openSync(lockPath, "wx", 0o600);
+    try {
+      NodeFS.writeSync(fd, `${process.pid}\n`);
+    } finally {
+      NodeFS.closeSync(fd);
+    }
+    return lockPath;
+  } catch {
+    return false;
+  }
+}
+
+function releaseSharedLock(lockPath: string | undefined | false): void {
+  if (typeof lockPath !== "string") return;
+  try {
+    NodeFS.unlinkSync(lockPath);
+  } catch {
+    // ignore
+  }
+}
+
 export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(function* (input: {
   readonly binaryPath: string;
   readonly authMethod: AntigravitySettings["authMethod"];
@@ -145,6 +347,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   // The CLI must answer for its own sign-in, never for a T3 session profile.
   const environment = { ...input.environment };
   delete environment.GEMINI_HOME;
+  const sharedHome = environment.HOME;
 
   const run = (args: ReadonlyArray<string>) =>
     spawnAndCollect(
@@ -161,7 +364,9 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     ).pipe(Effect.scoped, Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
   const read = Effect.gen(function* () {
-    const checkedAt = DateTime.formatIso(yield* DateTime.now);
+    const startNow = yield* DateTime.now;
+    const nowMs = DateTime.toEpochMillis(startNow);
+    const checkedAt = DateTime.formatIso(startNow);
     const failed = (reason: "unsupported" | "probeFailed", message: string) =>
       makeUnavailableUsageLimits({ checkedAt, reason, message });
 
@@ -171,22 +376,58 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         "Antigravity limits are shown only for the personal Google sign-in without instance environment variables.",
       );
     }
-    const version = yield* run(["--version"]);
-    if (sandboxed && version.code === SANDBOX_START_FAILED) {
-      return failed("probeFailed", "Antigravity limits could not be read from the agy CLI.");
+
+    // 1. Reuse fresh shared cache from AgentUsageBar (< 10m, 0 subprocess, 0 network)
+    const cached = readSharedBarCache(sharedHome, nowMs);
+    if (cached) {
+      return makeUsageLimits({ checkedAt: cached.checkedAt, windows: cached.windows });
     }
-    if (version.code !== 0 || !supportsAntigravityUsageCommand(version.stdout)) {
-      return failed("unsupported", "Antigravity limits need the agy CLI 1.5.1 or newer.");
+
+    // 2. Respect shared circuit breaker & exponential backoff
+    if (isSharedBackoffBlocked(sharedHome, nowMs)) {
+      return failed(
+        "probeFailed",
+        "Antigravity quota sync paused/cooling down after a recent error.",
+      );
     }
-    const result = yield* run(["-p", "/usage", "--output-format", "json"]);
-    const now = yield* DateTime.now;
-    const windows =
-      result.code === 0
-        ? antigravityUsageWindows(result.stdout, DateTime.toEpochMillis(now))
-        : undefined;
-    return windows && windows.length > 0
-      ? makeUsageLimits({ checkedAt, windows })
-      : failed("probeFailed", "Antigravity did not return usable quota information.");
+
+    const lockPath = acquireSharedLock(sharedHome, nowMs);
+    if (lockPath === false) {
+      return failed("probeFailed", "Another Antigravity usage sync is already in progress.");
+    }
+
+    const runLocked = Effect.gen(function* () {
+      const version = yield* run(["--version"]);
+      if (sandboxed && version.code === SANDBOX_START_FAILED) {
+        return failed("probeFailed", "Antigravity limits could not be read from the agy CLI.");
+      }
+      if (version.code !== 0 || !supportsAntigravityUsageCommand(version.stdout)) {
+        return failed("unsupported", "Antigravity limits need the agy CLI 1.5.1 or newer.");
+      }
+      // Prefer dedicated official subcommand `agy usage --json`; fallback to `-p /usage` for older CLIs
+      let result = yield* run(["usage", "--json"]);
+      if (result.code !== 0 || !result.stdout.trim()) {
+        result = yield* run(["-p", "/usage", "--output-format", "json"]);
+      }
+      const now = yield* DateTime.now;
+      const windows =
+        result.code === 0
+          ? antigravityUsageWindows(result.stdout, DateTime.toEpochMillis(now))
+          : undefined;
+      if (windows && windows.length > 0) {
+        recordSharedBackoff(sharedHome, DateTime.toEpochMillis(now), true);
+        return makeUsageLimits({ checkedAt, windows });
+      }
+      recordSharedBackoff(
+        sharedHome,
+        DateTime.toEpochMillis(now),
+        false,
+        result.stderr || `exit ${result.code}`,
+      );
+      return failed("probeFailed", "Antigravity did not return usable quota information.");
+    }).pipe(Effect.ensuring(Effect.sync(() => releaseSharedLock(lockPath))));
+
+    return yield* runLocked;
   });
 
   const probe: Effect.Effect<ServerProviderUsageLimits> = read.pipe(
